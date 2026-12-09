@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   ReceiptText,
   Boxes,
   PieChart,
+  Bell,
   Scale,
   ArrowLeftRight,
   FileSpreadsheet,
@@ -11,6 +12,7 @@ import {
   Menu,
   X,
   Plus,
+  Download,
 } from 'lucide-react';
 import { useLedger } from '../context/LedgerContext';
 import { DashboardHome } from './DashboardHome';
@@ -18,6 +20,7 @@ import { TransactionsView } from './TransactionsView';
 import { InventoryView } from './InventoryView';
 import { BudgetAllocationView } from './BudgetAllocationView';
 import { FinancialStatementsView } from './FinancialStatementsView';
+import { NotificationsView } from './NotificationsView';
 import { TransactionModal } from './TransactionModal';
 import { InventoryModal } from './InventoryModal';
 import {
@@ -31,9 +34,15 @@ type NavTab =
   | 'transactions'
   | 'inventory'
   | 'budget'
+  | 'notifications'
   | 'balance_sheet'
   | 'cash_flow'
   | 'profit_loss';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface NavItem {
   id: NavTab;
@@ -46,6 +55,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'transactions', label: 'Transactions', icon: ReceiptText },
   { id: 'inventory', label: 'Inventory', icon: Boxes },
   { id: 'budget', label: 'Budget Allocations', icon: PieChart },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
 ];
 
 const STATEMENT_NAV_ITEMS: NavItem[] = [
@@ -59,10 +69,22 @@ const TAB_TITLES: Record<NavTab, string> = {
   transactions: 'Transactions & Petty Cash',
   inventory: 'Inventory Management',
   budget: 'Budget Allocations',
+  notifications: 'Notifications & Push Alerts',
   balance_sheet: 'Balance Sheet',
   cash_flow: 'Cash Flow Statement',
   profit_loss: 'Profit & Loss Statement',
 };
+
+const VALID_TABS: NavTab[] = [
+  'home',
+  'transactions',
+  'inventory',
+  'budget',
+  'notifications',
+  'balance_sheet',
+  'cash_flow',
+  'profit_loss',
+];
 
 export function WorkspaceShell() {
   const {
@@ -72,15 +94,21 @@ export function WorkspaceShell() {
     inventory,
     budgetConfig,
     financialSummary,
+    unreadNotificationCount,
     logout,
     addTransaction,
     updateTransaction,
     addInventoryItem,
     updateInventoryItem,
+    markNotificationRead,
   } = useLedger();
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [highlightedTxId, setHighlightedTxId] = useState<string | null>(null);
+  const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
+  const [installPromptEvent, setInstallPromptEvent] =
+    useState<BeforeInstallPromptEvent | null>(null);
 
   // Transaction modal state
   const [txModalOpen, setTxModalOpen] = useState(false);
@@ -90,6 +118,85 @@ export function WorkspaceShell() {
   // Inventory modal state
   const [invModalOpen, setInvModalOpen] = useState(false);
   const [editingInv, setEditingInv] = useState<InventoryItem | null>(null);
+
+  const navigateFromLink = useCallback(
+    (rawLink: string, notificationId?: string) => {
+      try {
+        const parsed = new URL(rawLink, window.location.origin);
+        const tabParam = parsed.searchParams.get('tab') as NavTab | null;
+        const txId = parsed.searchParams.get('txId');
+        const itemId = parsed.searchParams.get('itemId');
+        const notifId = notificationId || parsed.searchParams.get('notifId');
+
+        if (notifId) {
+          void markNotificationRead(notifId, true).catch(() => {});
+        }
+        if (txId) {
+          setHighlightedTxId(txId);
+          setActiveTab('transactions');
+        } else if (itemId) {
+          setHighlightedItemId(itemId);
+          setActiveTab('inventory');
+        } else if (tabParam && VALID_TABS.includes(tabParam)) {
+          setActiveTab(tabParam);
+        } else {
+          setActiveTab('notifications');
+        }
+        setMobileMenuOpen(false);
+      } catch {
+        setActiveTab('notifications');
+      }
+    },
+    [markNotificationRead]
+  );
+
+  // Read initial deep-link params (when opened from a locked-screen or closed-app push notification)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.location.search) {
+      navigateFromLink(window.location.href);
+      window.history.replaceState({}, '', '/');
+    }
+  }, [navigateFromLink]);
+
+  // Listen for Service Worker deep-link navigation when app is already running
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'NAVIGATE_NOTIFICATION' && event.data?.link) {
+        navigateFromLink(String(event.data.link), event.data.notificationId);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleMessage);
+    };
+  }, [navigateFromLink]);
+
+  // Capture Android/Desktop Chrome PWA install prompt for mobile lock-screen notifications
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPromptEvent(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+    await installPromptEvent.prompt();
+    await installPromptEvent.userChoice.catch(() => {});
+    setInstallPromptEvent(null);
+  };
 
   const openNewTransaction = (type: TransactionType = 'sale') => {
     setEditingTx(null);
@@ -116,6 +223,8 @@ export function WorkspaceShell() {
   const handleNavClick = (tab: NavTab) => {
     setActiveTab(tab);
     setMobileMenuOpen(false);
+    if (tab !== 'transactions') setHighlightedTxId(null);
+    if (tab !== 'inventory') setHighlightedItemId(null);
   };
 
   return (
@@ -132,19 +241,33 @@ export function WorkspaceShell() {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            const showUnread = item.id === 'notifications' && unreadNotificationCount > 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full h-11 px-3.5 rounded-lg text-sm font-medium flex items-center gap-3 transition-colors whitespace-nowrap ${
+                className={`w-full h-11 px-3.5 rounded-lg text-sm font-medium flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
                   isActive
                     ? 'bg-slate-900 text-white'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="flex items-center gap-3">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </span>
+                {showUnread && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[11px] font-bold rounded tabular-nums ${
+                      isActive
+                        ? 'bg-white text-slate-900'
+                        : 'bg-teal-600 text-white'
+                    }`}
+                  >
+                    {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -219,19 +342,33 @@ export function WorkspaceShell() {
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
+                const showUnread = item.id === 'notifications' && unreadNotificationCount > 0;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleNavClick(item.id)}
-                    className={`w-full h-11 px-3.5 rounded-lg text-sm font-medium flex items-center gap-3 transition-colors whitespace-nowrap ${
+                    className={`w-full h-11 px-3.5 rounded-lg text-sm font-medium flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
                       isActive
                         ? 'bg-slate-900 text-white'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
+                    <span className="flex items-center gap-3">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    {showUnread && (
+                      <span
+                        className={`px-1.5 py-0.5 text-[11px] font-bold rounded tabular-nums ${
+                          isActive
+                            ? 'bg-white text-slate-900'
+                            : 'bg-teal-600 text-white'
+                        }`}
+                      >
+                        {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -305,7 +442,32 @@ export function WorkspaceShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {installPromptEvent && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="h-9 px-3 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Install App</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleNavClick('notifications')}
+              aria-label="Open notifications"
+              className="relative w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 shrink-0"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotificationCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-teal-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                </span>
+              )}
+            </button>
+
             {isAdmin ? (
               <button
                 type="button"
@@ -316,7 +478,7 @@ export function WorkspaceShell() {
                 <span>New Entry</span>
               </button>
             ) : (
-              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">
+              <span className="hidden sm:inline text-xs font-medium text-slate-500 whitespace-nowrap">
                 View-only access
               </span>
             )}
@@ -338,18 +500,23 @@ export function WorkspaceShell() {
           )}
           {activeTab === 'transactions' && (
             <TransactionsView
+              highlightedTxId={highlightedTxId}
               onOpenNewTransaction={openNewTransaction}
               onEditTransaction={openEditTransaction}
             />
           )}
           {activeTab === 'inventory' && (
             <InventoryView
+              highlightedItemId={highlightedItemId}
               onOpenNewItem={openNewInventory}
               onEditItem={openEditInventory}
               onRestockItem={() => openNewTransaction('purchase')}
             />
           )}
           {activeTab === 'budget' && <BudgetAllocationView />}
+          {activeTab === 'notifications' && (
+            <NotificationsView onNavigateLink={navigateFromLink} />
+          )}
           {(activeTab === 'balance_sheet' ||
             activeTab === 'cash_flow' ||
             activeTab === 'profit_loss') && (

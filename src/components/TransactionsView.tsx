@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useLedger } from '../context/LedgerContext';
 import { formatCurrency } from '../lib/accounting';
 import { TransactionRecord, TransactionType } from '../types/accounting';
 
 interface TransactionsViewProps {
+  highlightedTxId?: string | null;
   onOpenNewTransaction: (type?: TransactionType) => void;
   onEditTransaction: (tx: TransactionRecord) => void;
 }
@@ -30,6 +31,7 @@ const TYPE_DISPLAY: Record<TransactionType, string> = {
 };
 
 export function TransactionsView({
+  highlightedTxId,
   onOpenNewTransaction,
   onEditTransaction,
 }: TransactionsViewProps) {
@@ -50,6 +52,19 @@ export function TransactionsView({
   const [clearingAll, setClearingAll] = useState(false);
 
   const currency = budgetConfig.currencySymbol || 'Rs ';
+
+  useEffect(() => {
+    if (!highlightedTxId) return;
+    setFilterType('all');
+    setSearchQuery('');
+    const timer = window.setTimeout(() => {
+      const el = document.querySelector(`[data-tx-id="${highlightedTxId}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [highlightedTxId, transactions.length]);
 
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -306,8 +321,17 @@ export function TransactionsView({
                           ? -tx.amount
                           : 0;
 
+                    const isHighlighted = Boolean(highlightedTxId && tx.id === highlightedTxId);
                     return (
-                      <tr key={tx.id} className="hover:bg-slate-50/70">
+                      <tr
+                        key={tx.id}
+                        data-tx-id={tx.id}
+                        className={
+                          isHighlighted
+                            ? 'bg-teal-50/80 ring-1 ring-inset ring-teal-300'
+                            : 'hover:bg-slate-50/70'
+                        }
+                      >
                         <td className="py-3 px-4 text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap">
                           {tx.transactionDate}
                         </td>
@@ -376,8 +400,13 @@ export function TransactionsView({
                   tx.type === 'sale' ||
                   tx.type === 'petty_cash_topup' ||
                   tx.type === 'fund_deposit';
+                const isHighlighted = Boolean(highlightedTxId && tx.id === highlightedTxId);
                 return (
-                  <div key={tx.id} className="p-4 space-y-2">
+                  <div
+                    key={tx.id}
+                    data-tx-id={tx.id}
+                    className={`p-4 space-y-2 ${isHighlighted ? 'bg-teal-50/80' : ''}`}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-slate-900">

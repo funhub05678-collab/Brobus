@@ -307,6 +307,166 @@
         "updatedByUid",
         "updatedAt"
       ]
+    },
+    "PushSubscription": {
+      "title": "PushSubscription",
+      "description": "Device-specific Web Push and FCM subscription for multi-device delivery",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["primary_ledger"], "maxLength": 32 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "enum": ["admin", "user"], "maxLength": 32 },
+        "role": { "type": "string", "enum": ["admin", "user"], "maxLength": 16 },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "platform": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "provider": { "type": "string", "enum": ["fcm", "webpush", "dual"], "maxLength": 16 },
+        "fcmToken": { "type": "string", "maxLength": 1024 },
+        "endpoint": { "type": "string", "maxLength": 1024 },
+        "p256dh": { "type": "string", "maxLength": 256 },
+        "auth": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "userId",
+        "username",
+        "role",
+        "deviceLabel",
+        "platform",
+        "provider",
+        "fcmToken",
+        "endpoint",
+        "p256dh",
+        "auth",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotificationSettings": {
+      "title": "NotificationSettings",
+      "description": "Admin-configurable triggers, sound preference, and title/message templates",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "enum": ["primary_ledger"], "maxLength": 32 },
+        "enabled": { "type": "boolean" },
+        "soundEnabled": { "type": "boolean" },
+        "triggers": { "type": "object" },
+        "templates": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "enabled", "soundEnabled", "triggers", "templates", "updatedByUid", "updatedAt"]
+    },
+    "UserNotificationPrefs": {
+      "title": "UserNotificationPrefs",
+      "description": "Per-user push notification and sound preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["primary_ledger"], "maxLength": 32 },
+        "pushEnabled": { "type": "boolean" },
+        "soundEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "workspaceId", "pushEnabled", "soundEnabled", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Persisted push notification record for Admin and User inboxes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["primary_ledger"], "maxLength": 32 },
+        "recipientUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientRole": { "type": "string", "enum": ["admin", "user"], "maxLength": 16 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "notificationType": { "type": "string", "maxLength": 48 },
+        "relatedRecordId": { "type": "string", "maxLength": 128 },
+        "relatedTransactionId": { "type": "string", "maxLength": 128 },
+        "link": { "type": "string", "maxLength": 256 },
+        "actorUsername": { "type": "string", "maxLength": 32 },
+        "isRead": { "type": "boolean" },
+        "deliveryStatus": { "type": "string", "enum": ["pending", "delivered", "partial", "failed", "no_devices", "muted"], "maxLength": 24 },
+        "deliveredCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "eventId",
+        "workspaceId",
+        "recipientUserId",
+        "recipientRole",
+        "title",
+        "message",
+        "notificationType",
+        "relatedRecordId",
+        "relatedTransactionId",
+        "link",
+        "actorUsername",
+        "isRead",
+        "deliveryStatus",
+        "deliveredCount",
+        "failedCount",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotificationDeliveryLog": {
+      "title": "NotificationDeliveryLog",
+      "description": "Audit log of push delivery attempts, retries, and expired token cleanups",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["primary_ledger"], "maxLength": 32 },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "notificationId": { "type": "string", "maxLength": 128 },
+        "subscriptionId": { "type": "string", "maxLength": 128 },
+        "recipientUserId": { "type": "string", "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["fcm", "webpush", "system"], "maxLength": 16 },
+        "status": { "type": "string", "enum": ["delivered", "failed", "expired_removed", "skipped"], "maxLength": 24 },
+        "attemptCount": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "eventId",
+        "notificationId",
+        "subscriptionId",
+        "recipientUserId",
+        "provider",
+        "status",
+        "attemptCount",
+        "errorMessage",
+        "createdAtIso",
+        "createdAt"
+      ]
+    },
+    "NotificationEvent": {
+      "title": "NotificationEvent",
+      "description": "Idempotency lock record preventing duplicate push dispatches per eventId",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["primary_ledger"], "maxLength": 32 },
+        "notificationType": { "type": "string", "maxLength": 48 },
+        "triggeredByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "workspaceId", "notificationType", "triggeredByUid", "createdAt"]
     }
   },
   "firestore": {
@@ -329,6 +489,30 @@
     "/budget_config/{configId}": {
       "schema": { "$ref": "#/entities/BudgetConfig" },
       "description": "Net income allocation configuration (10% advertising, 5% branding, 50% reinvestment, 35% savings)"
+    },
+    "/push_subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/PushSubscription" },
+      "description": "Device push tokens and Web Push subscriptions for admin and users"
+    },
+    "/notification_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/NotificationSettings" },
+      "description": "Admin-managed push triggers and templates"
+    },
+    "/user_notification_prefs/{userId}": {
+      "schema": { "$ref": "#/entities/UserNotificationPrefs" },
+      "description": "Individual user notification preferences"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Persisted notifications per recipient"
+    },
+    "/notification_logs/{logId}": {
+      "schema": { "$ref": "#/entities/NotificationDeliveryLog" },
+      "description": "Push notification delivery status and error logs"
+    },
+    "/notification_events/{eventId}": {
+      "schema": { "$ref": "#/entities/NotificationEvent" },
+      "description": "Event idempotency registry for duplicate prevention"
     }
   }
 }

@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useLedger } from '../context/LedgerContext';
 import { formatCurrency, formatInteger } from '../lib/accounting';
 import { InventoryItem } from '../types/accounting';
 
 interface InventoryViewProps {
+  highlightedItemId?: string | null;
   onOpenNewItem: () => void;
   onEditItem: (item: InventoryItem) => void;
   onRestockItem: () => void;
@@ -13,6 +14,7 @@ interface InventoryViewProps {
 type StockFilter = 'all' | 'in_stock' | 'low_stock' | 'out_of_stock';
 
 export function InventoryView({
+  highlightedItemId,
   onOpenNewItem,
   onEditItem,
   onRestockItem,
@@ -30,6 +32,19 @@ export function InventoryView({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const currency = budgetConfig.currencySymbol || 'Rs ';
+
+  useEffect(() => {
+    if (!highlightedItemId) return;
+    setFilter('all');
+    setSearchQuery('');
+    const timer = window.setTimeout(() => {
+      const el = document.querySelector(`[data-item-id="${highlightedItemId}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [highlightedItemId, inventory.length]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -238,8 +253,17 @@ export function InventoryView({
                           ? 'text-amber-700'
                           : 'text-emerald-700';
 
+                    const isHighlighted = Boolean(highlightedItemId && item.id === highlightedItemId);
                     return (
-                      <tr key={item.id} className="hover:bg-slate-50/70">
+                      <tr
+                        key={item.id}
+                        data-item-id={item.id}
+                        className={
+                          isHighlighted
+                            ? 'bg-teal-50/80 ring-1 ring-inset ring-teal-300'
+                            : 'hover:bg-slate-50/70'
+                        }
+                      >
                         <td className="py-3 px-4 font-mono text-xs font-medium text-slate-700 whitespace-nowrap">
                           {item.sku}
                         </td>
@@ -323,8 +347,13 @@ export function InventoryView({
                       ? 'text-amber-700'
                       : 'text-emerald-700';
 
+                const isHighlighted = Boolean(highlightedItemId && item.id === highlightedItemId);
                 return (
-                  <div key={item.id} className="p-4 space-y-2.5">
+                  <div
+                    key={item.id}
+                    data-item-id={item.id}
+                    className={`p-4 space-y-2.5 ${isHighlighted ? 'bg-teal-50/80' : ''}`}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="text-sm font-semibold text-slate-900">

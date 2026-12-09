@@ -28,6 +28,10 @@ service cloud.firestore {
       );
     }
 
+    function isAdminEmail() {
+      return isVerifiedPasswordOrEmail() && request.auth.token.email == 'admin@ledgerflow.local';
+    }
+
     function isAdmin() {
       return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
@@ -137,9 +141,139 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'userId', 'username', 'role', 'deviceLabel', 'platform',
+          'provider', 'fcmToken', 'endpoint', 'p256dh', 'auth', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'workspaceId', 'userId', 'username', 'role', 'deviceLabel', 'platform',
+          'provider', 'fcmToken', 'endpoint', 'p256dh', 'auth', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'primary_ledger'
+        && isValidId(data.userId)
+        && data.username is string && data.username in ['admin', 'user']
+        && data.role is string && data.role in ['admin', 'user']
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 100
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 64
+        && data.provider is string && data.provider in ['fcm', 'webpush', 'dual']
+        && data.fcmToken is string && data.fcmToken.size() <= 1024
+        && data.endpoint is string && data.endpoint.size() <= 1024
+        && data.p256dh is string && data.p256dh.size() <= 256
+        && data.auth is string && data.auth.size() <= 128
+        && (data.fcmToken.size() > 0 || (data.endpoint.size() > 0 && data.p256dh.size() > 0 && data.auth.size() > 0))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationSettings(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'enabled', 'soundEnabled', 'triggers', 'templates', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'enabled', 'soundEnabled', 'triggers', 'templates', 'updatedByUid', 'updatedAt'
+        ])
+        && data.workspaceId is string && data.workspaceId == 'primary_ledger'
+        && data.enabled is bool
+        && data.soundEnabled is bool
+        && data.triggers is map
+        && data.triggers.keys().hasOnly([
+          'new_transaction', 'sale_recorded', 'purchase_recorded', 'payment_recorded',
+          'expense_recorded', 'new_inventory_item', 'low_stock_alert', 'user_registered', 'budget_updated'
+        ])
+        && data.templates is map
+        && data.templates.keys().hasOnly([
+          'new_transaction', 'sale_recorded', 'purchase_recorded', 'payment_recorded',
+          'expense_recorded', 'new_inventory_item', 'low_stock_alert', 'user_registered', 'budget_updated'
+        ])
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserNotificationPrefs(data) {
+      return data.keys().hasAll(['userId', 'workspaceId', 'pushEnabled', 'soundEnabled', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'workspaceId', 'pushEnabled', 'soundEnabled', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.workspaceId is string && data.workspaceId == 'primary_ledger'
+        && data.pushEnabled is bool
+        && data.soundEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationRecord(data) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'workspaceId', 'recipientUserId', 'recipientRole',
+          'title', 'message', 'notificationType', 'relatedRecordId', 'relatedTransactionId',
+          'link', 'actorUsername', 'isRead', 'deliveryStatus', 'deliveredCount', 'failedCount',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'eventId', 'workspaceId', 'recipientUserId', 'recipientRole',
+          'title', 'message', 'notificationType', 'relatedRecordId', 'relatedTransactionId',
+          'link', 'actorUsername', 'isRead', 'deliveryStatus', 'deliveredCount', 'failedCount',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.eventId)
+        && data.workspaceId is string && data.workspaceId == 'primary_ledger'
+        && isValidId(data.recipientUserId)
+        && data.recipientRole is string && data.recipientRole in ['admin', 'user']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.notificationType is string && data.notificationType.size() >= 1 && data.notificationType.size() <= 48
+        && data.relatedRecordId is string && data.relatedRecordId.size() <= 128
+        && data.relatedTransactionId is string && data.relatedTransactionId.size() <= 128
+        && data.link is string && data.link.size() <= 256
+        && data.actorUsername is string && data.actorUsername.size() <= 32
+        && data.isRead is bool
+        && data.deliveryStatus is string && data.deliveryStatus in ['pending', 'delivered', 'partial', 'failed', 'no_devices', 'muted']
+        && data.deliveredCount is number && data.deliveredCount >= 0
+        && data.failedCount is number && data.failedCount >= 0
+        && data.createdAtIso is string && data.createdAtIso.size() >= 8 && data.createdAtIso.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationLog(data) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'eventId', 'notificationId', 'subscriptionId',
+          'recipientUserId', 'provider', 'status', 'attemptCount', 'errorMessage',
+          'createdAtIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'workspaceId', 'eventId', 'notificationId', 'subscriptionId',
+          'recipientUserId', 'provider', 'status', 'attemptCount', 'errorMessage',
+          'createdAtIso', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'primary_ledger'
+        && isValidId(data.eventId)
+        && data.notificationId is string && data.notificationId.size() <= 128
+        && data.subscriptionId is string && data.subscriptionId.size() <= 128
+        && data.recipientUserId is string && data.recipientUserId.size() <= 128
+        && data.provider is string && data.provider in ['fcm', 'webpush', 'system']
+        && data.status is string && data.status in ['delivered', 'failed', 'expired_removed', 'skipped']
+        && data.attemptCount is number && data.attemptCount >= 0
+        && data.errorMessage is string && data.errorMessage.size() <= 500
+        && data.createdAtIso is string && data.createdAtIso.size() >= 8 && data.createdAtIso.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotificationEvent(data) {
+      return data.keys().hasAll(['eventId', 'workspaceId', 'notificationType', 'triggeredByUid', 'createdAt'])
+        && data.keys().hasOnly(['eventId', 'workspaceId', 'notificationType', 'triggeredByUid', 'createdAt'])
+        && isValidId(data.eventId)
+        && data.workspaceId is string && data.workspaceId == 'primary_ledger'
+        && data.notificationType is string && data.notificationType.size() >= 1 && data.notificationType.size() <= 48
+        && isValidId(data.triggeredByUid)
+        && data.createdAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdminEmail());
       allow create: if isVerifiedPasswordOrEmail()
         && isValidId(userId)
         && request.auth.uid == userId
@@ -259,6 +393,153 @@ service cloud.firestore {
           'pettyCashOpeningFloat', 'openingFundBalance', 'currencySymbol', 'resetVersion', 'updatedByUid', 'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    // Device-specific Web Push & FCM subscriptions (multi-device per user)
+    match /push_subscriptions/{subscriptionId} {
+      allow get: if isSignedIn() && isValidId(subscriptionId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedPasswordOrEmail() && (resource.data.userId == request.auth.uid || isAdminEmail());
+      allow create: if isVerifiedPasswordOrEmail()
+        && isValidId(subscriptionId)
+        && isValidPushSubscription(incoming())
+        && incoming().id == subscriptionId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().role == 'admin' && incoming().username == 'admin' && isAdmin()) ||
+          (incoming().role == 'user' && incoming().username == 'user' && isActiveWorkspaceUser())
+        );
+      allow update: if isVerifiedPasswordOrEmail()
+        && isValidId(subscriptionId)
+        && isValidPushSubscription(incoming())
+        && (existing().userId == request.auth.uid || isAdmin())
+        && incoming().id == existing().id
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().userId == existing().userId
+        && incoming().username == existing().username
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'deviceLabel', 'platform', 'provider', 'fcmToken', 'endpoint',
+          'p256dh', 'auth', 'active', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedPasswordOrEmail() && isValidId(subscriptionId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Admin-configurable notification triggers & templates
+    match /notification_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && isActiveWorkspaceUser();
+      allow list: if isVerifiedPasswordOrEmail() && resource.data.workspaceId == 'primary_ledger';
+      allow create: if isVerifiedPasswordOrEmail()
+        && isValidId(settingId)
+        && isValidNotificationSettings(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedPasswordOrEmail()
+        && isValidId(settingId)
+        && isValidNotificationSettings(incoming())
+        && isAdmin()
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled', 'soundEnabled', 'triggers', 'templates', 'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // User-specific notification opt-in/out & sound preference
+    match /user_notification_prefs/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isVerifiedPasswordOrEmail() && (resource.data.userId == request.auth.uid || isAdminEmail());
+      allow create: if isVerifiedPasswordOrEmail()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserNotificationPrefs(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isActiveWorkspaceUser();
+      allow update: if isVerifiedPasswordOrEmail()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin())
+        && isValidUserNotificationPrefs(incoming())
+        && incoming().userId == existing().userId
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'pushEnabled', 'soundEnabled', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Notification inbox & delivery state
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().recipientUserId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedPasswordOrEmail() && (resource.data.recipientUserId == request.auth.uid || isAdminEmail());
+      allow create: if isVerifiedPasswordOrEmail()
+        && isValidId(notificationId)
+        && isValidNotificationRecord(incoming())
+        && incoming().id == notificationId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().notificationType == 'user_registered' && isActiveWorkspaceUser())
+        );
+      allow update: if isVerifiedPasswordOrEmail()
+        && isValidId(notificationId)
+        && isValidNotificationRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().eventId == existing().eventId
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().recipientUserId == existing().recipientUserId
+        && incoming().recipientRole == existing().recipientRole
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isRead', 'deliveryStatus', 'deliveredCount', 'failedCount', 'updatedAt'
+          ])) ||
+          (existing().recipientUserId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isRead', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedPasswordOrEmail() && isValidId(notificationId) && isAdmin();
+    }
+
+    // Delivery & retry logs (Admin read/write)
+    match /notification_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isAdmin();
+      allow list: if isAdminEmail() && resource.data.workspaceId == 'primary_ledger';
+      allow create: if isVerifiedPasswordOrEmail()
+        && isValidId(logId)
+        && isValidNotificationLog(incoming())
+        && incoming().id == logId
+        && incoming().createdAt == request.time
+        && (isAdmin() || isActiveWorkspaceUser());
+      allow update, delete: if false;
+    }
+
+    // Event deduplication registry
+    match /notification_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && isActiveWorkspaceUser();
+      allow list: if isAdminEmail() && resource.data.workspaceId == 'primary_ledger';
+      allow create: if isVerifiedPasswordOrEmail()
+        && isValidId(eventId)
+        && isValidNotificationEvent(incoming())
+        && incoming().eventId == eventId
+        && incoming().triggeredByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isActiveWorkspaceUser();
+      allow update, delete: if false;
+    }
+
+    // Server-only secrets (Admin SDK only; blocked from all client SDK access)
+    match /system_secrets/{secretId} {
+      allow read, write: if false;
     }
   }
 }

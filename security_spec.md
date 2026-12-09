@@ -8,7 +8,10 @@
 5. **Budget Allocation Sum Invariant**: `advertisingPct + brandingPct + reinvestmentPct + savingsPct` in `/budget_config/{configId}` must strictly equal `100`, with each field between `0` and `100`.
 6. **Strict Schema Enforcement**: Every write requires exact allowlisted keys (`hasAll` + `hasOnly` on create, `affectedKeys().hasOnly(...)` on update) and explicit string `.size()` bounds.
 7. **Inventory Non-Negativity**: `totalStockLevel`, `stockRemaining`, `reorderLevel`, `unitCost`, and `unitPrice` must be numbers `>= 0`.
-8. **Admin-Only Destructive Operations**: Deleting transactions, deleting inventory items, and updating global budget allocation percentages are restricted to `isAdmin()`.
+8. **Admin-Only Destructive Operations**: Deleting transactions, deleting inventory items, deleting notifications, and updating global budget/notification settings are restricted to `isAdmin()`.
+9. **Device Subscription Ownership Isolation**: Users may only create, update, list, or delete their own `/push_subscriptions/{subscriptionId}` documents (`userId == request.auth.uid`), while Admins may view delivery targets.
+10. **Notification Privacy & Read-State Scoping**: Recipients can only list and mark read/unread their own `/notifications/{notificationId}` records; Admins can manage delivery statuses and custom broadcasts.
+11. **Server Secret Isolation**: `/system_secrets/{secretId}` blocks all client SDK reads and writes unconditionally.
 
 ## 2. Dirty Dozen Payloads (Must Return PERMISSION_DENIED)
 1. **Unauthenticated Read**: `GET /transactions/tx-1` with `auth = null` -> DENIED.
